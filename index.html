@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Drug Detector</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 20px;
+            background-color: #f4f4f9;
+            color: #333;
+        }
+        h1 {
+            text-align: center;
+            color: #2c3e50;
+        }
+        .section {
+            margin-bottom: 20px;
+            padding: 20px;
+            background-color: #fff;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        textarea, input[type="file"] {
+            width: 100%;
+            padding: 10px;
+            margin-bottom: 10px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+        }
+        button {
+            padding: 10px 20px;
+            background-color: #3498db;
+            color: #fff;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        button:hover {
+            background-color: #2980b9;
+        }
+        #output, #imageOutput {
+            margin-top: 20px;
+            padding: 10px;
+            background-color: #ecf0f1;
+            border-radius: 4px;
+        }
+        .error {
+            color: #e74c3c;
+        }
+        .progress-container {
+            margin-bottom: 10px;
+        }
+        .progress-message {
+            font-weight: bold;
+            margin-bottom: 5px;
+        }
+        .progress-bar {
+            width: 100%;
+            background-color: #ddd;
+            border-radius: 4px;
+        }
+        .progress {
+            height: 20px;
+            background-color: #2ecc71;
+            width: 0%;
+            border-radius: 4px;
+            transition: width 0.3s;
+        }
+        img {
+            max-width: 300px;
+            margin-top: 10px;
+            border-radius: 4px;
+        }
+    </style>
+</head>
+<body>
+    <h1>Drug Detector</h1>
+
+    <div class="section">
+        <h2>Text Detection</h2>
+        <textarea id="textInput" rows="10" placeholder="Enter text to analyze (one sentence per line)"></textarea>
+        <button onclick="analyzeText()">Analyze Text</button>
+        <div class="progress-container">
+            <div id="progressMessage" class="progress-message">Ready</div>
+            <div id="textProgress" class="progress-bar"><div class="progress"></div></div>
+        </div>
+        <div id="output"></div>
+    </div>
+
+    <div class="section">
+        <h2>Image Detection</h2>
+        <input type="file" id="imageInput" accept="image/*" multiple>
+        <button onclick="analyzeImages()">Analyze Images</button>
+        <div class="progress-container">
+            <div id="imageProgressMessage" class="progress-message">Ready</div>
+            <div id="imageProgress" class="progress-bar"><div class="progress"></div></div>
+        </div>
+        <div id="imageOutput"></div>
+    </div>
+
+    <script>
+        async function analyzeText() {
+            const textInput = document.getElementById('textInput').value;
+            const outputDiv = document.getElementById('output');
+            const progress = document.getElementById('textProgress').querySelector('.progress');
+            const progressMessage = document.getElementById('progressMessage');
+
+            outputDiv.innerHTML = '';
+            progressMessage.innerHTML = 'Processing... 0%';
+            progress.style.width = '0%';
+
+            try {
+                const texts = textInput.trim().split(/\n+/).map(line => line.trim()).filter(line => line);
+                if (!texts.length) {
+                    outputDiv.innerHTML = '<p class="error">Please enter at least one text.</p>';
+                    progressMessage.innerHTML = 'Ready';
+                    progress.style.width = '0%';
+                    return;
+                }
+
+                progressMessage.innerHTML = 'Processing... 20%';
+                progress.style.width = '20%';
+
+                const params = new URLSearchParams();
+                texts.forEach(text => params.append('texts', text));
+
+                await new Promise(resolve => setTimeout(() => {
+                    progressMessage.innerHTML = 'Processing... 50%';
+                    progress.style.width = '50%';
+                    resolve();
+                }, 300));
+
+                const response = await fetch('http://localhost:8000/text', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                    body: params
+                });
+
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+
+                await new Promise(resolve => setTimeout(() => {
+                    progressMessage.innerHTML = 'Processing... 90%';
+                    progress.style.width = '90%';
+                    resolve();
+                }, 600));
+
+                const data = await response.json();
+
+                await new Promise(resolve => setTimeout(() => {
+                    progressMessage.innerHTML = '100% finished';
+                    progress.style.width = '100%';
+                    resolve();
+                }, 500));
+
+                if (data.status === 'error') {
+                    outputDiv.innerHTML = `<p class="error">Error: ${data.message}</p>`;
+                    console.error('Server error:', data.message);
+                    progressMessage.innerHTML = 'Processing failed';
+                    progress.style.width = '0%';
+                    return;
+                }
+
+                let html = '';
+                data.results.forEach((result, index) => {
+                    html += `<h3>=== Analysis Results for Message ${index + 1} ===</h3>`;
+                    html += `<p><strong>Text:</strong> "${texts[index]}"</p>`;
+                    html += `<p><strong>Status:</strong> ${result.is_drug_related ? 'RELATED TO DRUGS 🔥' : 'NOT RELATED TO DRUGS ✅'}</p>`;
+                    html += `<p><strong>Confidence Score:</strong> ${result.confidence_score.toFixed(2)}</p>`;
+                    html += `<p><strong>Drug Categories:</strong> ${result.drug_categories.length ? result.drug_categories.join(', ') : 'None'}</p>`;
+                    html += `<p><strong>Matched Indicators:</strong></p>`;
+                    html += `<ul>`;
+                    html += `<li><strong>Keywords:</strong> ${result.matched_keywords.length ? result.matched_keywords.join(', ') : 'None'}</li>`;
+                    html += `<li><strong>Phrases:</strong> ${result.matched_phrases.length ? result.matched_phrases.join(', ') : 'None'}</li>`;
+                    html += `<li><strong>Slang:</strong> ${result.matched_slang.length ? result.matched_slang.join(', ') : 'None'}</li>`;
+                    html += `<li><strong>Hashtags:</strong> ${result.matched_hashtags.length ? result.matched_hashtags.join(', ') : 'None'}</li>`;
+                    html += `<li><strong>Emojis:</strong> ${result.matched_emojis.length ? result.matched_emojis.join(', ') : 'None'}</li>`;
+                    html += `</ul>`;
+                    if (result.details.length) {
+                        html += `<p><strong>Details:</strong></p><ul>`;
+                        result.details.forEach(detail => html += `<li>${detail}</li>`);
+                        html += `</ul>`;
+                    }
+                });
+
+                html += `<h3>=== Analysis Summary ===</h3>`;
+                html += `<p><strong>Total Messages Analyzed:</strong> ${data.summary.total_messages}</p>`;
+                html += `<p><strong>Messages Related to Drugs 🔥:</strong> ${data.summary.drug_related_count}</p>`;
+                html += `<p><strong>Messages Not Related to Drugs ✅:</strong> ${data.summary.non_drug_count}</p>`;
+                outputDiv.innerHTML = html;
+            } catch (error) {
+                outputDiv.innerHTML = `<p class="error">Error: ${error.message}</p>`;
+                console.error('Client error:', error);
+                progressMessage.innerHTML = 'Processing failed';
+                progress.style.width = '0%';
+            }
+        }
+
+        async function analyzeImages() {
+            const imageInput = document.getElementById('imageInput');
+            const outputDiv = document.getElementById('imageOutput');
+            const progress = document.getElementById('imageProgress').querySelector('.progress');
+            const progressMessage = document.getElementById('imageProgressMessage');
+
+            outputDiv.innerHTML = '';
+            progressMessage.innerHTML = 'Processing... 0%';
+            progress.style.width = '0%';
+
+            try {
+                if (!imageInput.files.length) {
+                    outputDiv.innerHTML = '<p class="error">Please select at least one image.</p>';
+                    progressMessage.innerHTML = 'Ready';
+                    progress.style.width = '0%';
+                    return;
+                }
+
+                const formData = new FormData();
+                for (const file of imageInput.files) {
+                    formData.append('images', file);
+                }
+
+                progressMessage.innerHTML = 'Processing... 20%';
+                progress.style.width = '20%';
+
+                await new Promise(resolve => setTimeout(() => {
+                    progressMessage.innerHTML = 'Processing... 50%';
+                    progress.style.width = '50%';
+                    resolve();
+                }, 500));
+
+                const response = await fetch('http://localhost:8000/image', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+
+                await new Promise(resolve => setTimeout(() => {
+                    progressMessage.innerHTML = 'Processing... 90%';
+                    progress.style.width = '90%';
+                    resolve();
+                }, 1000));
+
+                const data = await response.json();
+
+                await new Promise(resolve => setTimeout(() => {
+                    progressMessage.innerHTML = '100% finished';
+                    progress.style.width = '100%';
+                    resolve();
+                }, 500));
+
+                if (data.status === 'error') {
+                    outputDiv.innerHTML = `<p class="error">Error: ${data.message}</p>`;
+                    console.error('Server error:', data.message);
+                    return;
+                }
+
+                let html = '';
+                data.results.forEach(result => {
+                    html += `<h3>=== Detection Results for Image ${result.index} ===</h3>`;
+                    if (result.status === 'error') {
+                        html += `<p class="error">Error: ${result.error}</p>`;
+                    } else {
+                        html += `<img src="data:image/png;base64,${result.image_base64}" alt="Analyzed Image">`;
+                        html += `<p><strong>Status:</strong> ${result.is_drug_related}</p>`;
+                        html += `<p><strong>Score:</strong> ${result.score.toFixed(3)}</p>`;
+                        html += `<p><strong>Confidence:</strong> ${result.confidence_percent}</p>`;
+                        html += `<p><strong>Details:</strong></p>`;
+                        html += `<ul>`;
+                        html += `<li><strong>YOLO Objects:</strong> ${result.details.yolo_objects.map(obj => `${obj.class} (${obj.confidence.toFixed(2)})`).join(', ') || 'None'}</li>`;
+                        html += `<li><strong>CLIP Matches:</strong> Drug: ${result.details.clip_matches.drug.toFixed(3)}, Non-Drug: ${result.details.clip_matches.non_drug.toFixed(3)}</li>`;
+                        html += `<li><strong>Keywords:</strong> ${result.details.keywords.length ? result.details.keywords.join(', ') : 'None'}</li>`;
+                        html += `<li><strong>Accuracy:</strong> ${result.details.accuracy_percent}</li>`;
+                        html += `</ul>`;
+                    }
+                });
+
+                html += `<h3>=== Detection Summary ===</h3>`;
+                html += `<p><strong>Total Images Analyzed:</strong> ${data.summary.total_images}</p>`;
+                html += `<p><strong>Images Related to Drugs 🔥:</strong> ${data.summary.drug_related_count}</p>`;
+                html += `<p><strong>Images Not Related to Drugs ✅:</strong> ${data.summary.non_drug_count}</p>`;
+                outputDiv.innerHTML = html;
+            } catch (error) {
+                outputDiv.innerHTML = `<p class="error">Error: ${error.message}</p>`;
+                console.error('Client error:', error);
+                progressMessage.innerHTML = 'Processing failed';
+                progress.style.width = '0%';
+            }
+        }
+    </script>
+</body>
+</html>
